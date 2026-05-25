@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Photo Classification Platform</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ─── Auth page (shown when logged out) ──────────────────────────────────── -->
+<div id="auth-page">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <div class="logo-icon">🖼</div>
+      <h1>Photo Platform</h1>
+      <p>AI-powered photo classification</p>
+    </div>
+
+    <div id="auth-alert"></div>
+
+    <!-- Login form -->
+    <form id="login-form">
+      <div class="form-group">
+        <label for="login-email">Email</label>
+        <input id="login-email" type="email" placeholder="you@example.com" required autocomplete="email">
+      </div>
+      <div class="form-group">
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" placeholder="••••••••" required autocomplete="current-password">
+      </div>
+      <button id="login-btn" type="submit" class="btn btn-primary w-full">Sign In</button>
+      <p class="text-center text-muted mt-4">
+        Don't have an account?
+        <a href="#" id="show-register" style="color:var(--primary);text-decoration:none;font-weight:500"> Register</a>
+      </p>
+    </form>
+
+    <!-- Register form (hidden by default) -->
+    <form id="register-form" class="hidden">
+      <div class="form-group">
+        <label for="reg-email">Email</label>
+        <input id="reg-email" type="email" placeholder="you@example.com" required autocomplete="email">
+      </div>
+      <div class="form-group">
+        <label for="reg-password">Password <span class="text-muted">(min 8 characters)</span></label>
+        <input id="reg-password" type="password" placeholder="••••••••" required minlength="8" autocomplete="new-password">
+      </div>
+      <button id="register-btn" type="submit" class="btn btn-primary w-full">Create Account</button>
+      <p class="text-center text-muted mt-4">
+        Already have an account?
+        <a href="#" id="show-login" style="color:var(--primary);text-decoration:none;font-weight:500"> Sign In</a>
+      </p>
+    </form>
+  </div>
+</div>
+
+<!-- ─── App page (shown when logged in) ────────────────────────────────────── -->
+<div id="app-page" class="hidden">
+
+  <!-- Navbar -->
+  <nav id="navbar">
+    <div class="nav-brand">🖼 Photo Platform</div>
+
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-tab="submit">Submit Photo</button>
+      <button class="nav-tab" data-tab="mine">My Submissions</button>
+      <button id="tab-admin" class="nav-tab hidden" data-tab="admin">Admin Panel</button>
+    </div>
+
+    <div class="nav-user">
+      <span id="nav-email"></span>
+      <button id="logout-btn" class="btn btn-ghost btn-sm">Logout</button>
+    </div>
+  </nav>
+
+  <!-- ─── Submit Photo tab ─────────────────────────────────────────────────── -->
+  <div id="panel-submit" class="tab-panel page">
+    <h2>Submit Your Photo</h2>
+
+    <div id="submit-alert"></div>
+
+    <form id="submit-form" class="card submit-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="sub-name">Full Name *</label>
+          <input id="sub-name" type="text" placeholder="Jane Doe" required maxlength="255">
+        </div>
+        <div class="form-group">
+          <label for="sub-age">Age *</label>
+          <input id="sub-age" type="number" placeholder="25" required min="0" max="150">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="sub-gender">Gender *</label>
+          <select id="sub-gender" required>
+            <option value="" disabled selected>Select…</option>
+            <option>male</option>
+            <option>female</option>
+            <option>non-binary</option>
+            <option>other</option>
+            <option>prefer not to say</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="sub-country">Country of Origin *</label>
+          <input id="sub-country" type="text" placeholder="Netherlands" required maxlength="100">
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="sub-place">Place of Living *</label>
+        <input id="sub-place" type="text" placeholder="Amsterdam" required maxlength="255">
+      </div>
+      <div class="form-group">
+        <label for="sub-desc">Description <span class="text-muted">(optional)</span></label>
+        <textarea id="sub-desc" placeholder="Tell us about yourself…" maxlength="5000"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>Photo *</label>
+        <div class="photo-dropzone" id="photo-dropzone">
+          <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp">
+          <div class="dropzone-icon">📷</div>
+          <div class="dropzone-label">Click to choose or drag &amp; drop</div>
+          <div class="text-muted text-sm mt-2" id="dropzone-hint">JPG, PNG, WebP · max 10 MB</div>
+        </div>
+        <div id="photo-preview-wrap" class="photo-preview hidden">
+          <img id="photo-preview-img" alt="preview">
+          <button type="button" class="remove-photo" id="remove-photo" title="Remove">✕</button>
+        </div>
+      </div>
+
+      <div class="flex justify-between items-center mt-4">
+        <span class="text-muted text-sm">Photo will be classified automatically after upload.</span>
+        <button id="submit-btn" type="submit" class="btn btn-primary">Submit</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ─── My Submissions tab ────────────────────────────────────────────────── -->
+  <div id="panel-mine" class="tab-panel page hidden">
+    <div class="flex justify-between items-center mb-4">
+      <h2 style="margin-bottom:0">My Submissions</h2>
+      <button class="btn btn-outline btn-sm" onclick="loadMySubmissions()">↻ Refresh</button>
+    </div>
+    <div id="mine-grid" class="submissions-grid">
+      <div class="text-center mt-4"><span class="spinner"></span></div>
+    </div>
+  </div>
+
+  <!-- ─── Admin Panel tab ───────────────────────────────────────────────────── -->
+  <div id="panel-admin" class="tab-panel page hidden">
+    <h2>Admin Panel</h2>
+
+    <!-- Filters -->
+    <form id="admin-filter-form" class="filter-bar">
+      <div class="form-group" style="margin:0">
+        <label>Min Age</label>
+        <input id="f-age-min" type="number" placeholder="0" min="0" max="150">
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Max Age</label>
+        <input id="f-age-max" type="number" placeholder="150" min="0" max="150">
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Gender</label>
+        <select id="f-gender">
+          <option value="">All</option>
+          <option>male</option>
+          <option>female</option>
+          <option>non-binary</option>
+          <option>other</option>
+          <option>prefer not to say</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Country</label>
+        <input id="f-country" type="text" placeholder="Netherlands">
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>From date</label>
+        <input id="f-date-from" type="date">
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>To date</label>
+        <input id="f-date-to" type="date">
+      </div>
+      <div class="flex gap-2 items-center" style="align-self:flex-end">
+        <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+        <button type="button" id="admin-filter-reset" class="btn btn-outline btn-sm">Reset</button>
+      </div>
+    </form>
+
+    <!-- Table -->
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Photo</th>
+            <th>Name</th>
+            <th>Age</th>
+            <th>Gender</th>
+            <th>Country</th>
+            <th>Submitted</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="admin-tbody">
+          <tr><td colspan="7" class="text-center"><span class="spinner"></span></td></tr>
+        </tbody>
+      </table>
+      <div class="pagination">
+        <span id="admin-page-info" class="pagination-info">Loading…</span>
+        <div class="pagination-controls">
+          <button id="admin-prev" class="btn btn-outline btn-sm" disabled>← Prev</button>
+          <button id="admin-next" class="btn btn-outline btn-sm" disabled>Next →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /#app-page -->
+
+<script src="app.js"></script>
+</body>
+</html>
