@@ -1,0 +1,139 @@
+version: "3.9"
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  auth-postgres-data:
+  submission-postgres-data:
+  minio-data:
+
+services:
+  # ─── Databases ────────────────────────────────────────────────────────────────
+
+  auth-postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdevonly}
+    volumes:
+      - auth-postgres-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d auth_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  submission-postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: submission_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdevonly}
+    volumes:
+      - submission-postgres-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d submission_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ─── Object storage ───────────────────────────────────────────────────────────
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    volumes:
+      - minio-data:/data
+    ports:
+      - "9000:9000"   # API (also reachable via frontend /storage/)
+      - "9001:9001"   # MinIO web console
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ─── Auth service ─────────────────────────────────────────────────────────────
+
+  auth-service:
+    build:
+      context: ../auth-service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-localdevonly}@auth-postgres:5432/auth_db
+      JWT_SECRET: ${JWT_SECRET:-localdevsecret-change-me-32chars!!}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
+      CORS_ORIGINS: "http://localhost:3000,http://localhost:8080"
+      RATE_LIMIT_STORAGE_URI: memory://
+    depends_on:
+      auth-postgres:
+        condition: service_healthy
+    networks:
+      - app-network
+    ports:
+      - "8001:8000"
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    restart: on-failure
+
+  # ─── Submission service ───────────────────────────────────────────────────────
+
+  submission-service:
+    build:
+      context: ../submission-service
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-localdevonly}@submission-postgres:5432/submission_db
+      AUTH_SERVICE_URL: http://auth-service:8000
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET: submissions
+      MINIO_SECURE: "false"
+      # Photo URLs are served through the frontend nginx at /storage/, which
+      # proxies to MinIO. Browsers never need a direct route to MinIO:9000.
+      MINIO_PUBLIC_ENDPOINT: "http://localhost:8080/storage"
+      MAX_UPLOAD_SIZE_MB: 10
+      CORS_ORIGINS: "http://localhost:3000,http://localhost:8080"
+    depends_on:
+      submission-postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+    networks:
+      - app-network
+    ports:
+      - "8002:8000"
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    restart: on-failure
+
+  # ─── Frontend ─────────────────────────────────────────────────────────────────
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    networks:
+      - app-network
+    ports:
+      - "8080:80"
+    depends_on:
+      - auth-service
+      - submission-service
+    restart: on-failure
