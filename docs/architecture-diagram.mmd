@@ -1,0 +1,49 @@
+---
+title: Photo Classification Platform — Architecture
+---
+graph TB
+    Client([Client / Browser])
+
+    subgraph "Docker / Kubernetes"
+        subgraph "Auth Service  :8001"
+            AS[FastAPI App]
+            AS_DB[(PostgreSQL\nauth_db)]
+            AS --> AS_DB
+        end
+
+        subgraph "Submission Service  :8002"
+            SS[FastAPI App]
+            SS_DB[(PostgreSQL\nsubmission_db)]
+            MINIO[(MinIO\nObject Storage)]
+            CL[Classifier\nPillow + OpenCV]
+            SS --> SS_DB
+            SS --> MINIO
+            SS --> CL
+        end
+    end
+
+    Client -- "POST /auth/register\nPOST /auth/login\nGET /auth/me" --> AS
+    Client -- "POST /submissions\nGET /submissions/me\nGET /admin/submissions" --> SS
+    SS -- "GET /auth/me\n(validate JWT)" --> AS
+
+---
+title: Submission Request Lifecycle
+---
+sequenceDiagram
+    participant C as Client
+    participant SS as Submission Service
+    participant AS as Auth Service
+    participant MN as MinIO
+    participant DB as PostgreSQL (submission_db)
+
+    C->>SS: POST /submissions<br/>(Bearer JWT + multipart form + photo)
+    SS->>SS: validate_photo()<br/>check size, extension, MIME type
+    SS->>AS: GET /auth/me<br/>(Bearer JWT)
+    AS-->>SS: {id, email, role}
+    SS->>MN: put_object(photo bytes)<br/>asyncio.to_thread()
+    MN-->>SS: object_key
+    SS->>SS: classify_image(bytes)<br/>asyncio.to_thread()
+    SS-->>SS: ClassificationResult
+    SS->>DB: INSERT submission
+    DB-->>SS: saved submission
+    SS-->>C: 201 SubmissionResponse
